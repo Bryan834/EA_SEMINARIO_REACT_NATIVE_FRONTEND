@@ -1,160 +1,103 @@
 // screens/HomeScreen.js
 import React, { useEffect, useState, useCallback } from 'react';
 import { 
-  View, Text, StyleSheet, 
-  SafeAreaView, FlatList, ActivityIndicator, 
-  ScrollView, Alert, Pressable,
-  Dimensions,
-  Platform 
+  View, 
+  Text, 
+  StyleSheet, 
+  FlatList, 
+  ActivityIndicator, 
+  Alert, 
+  Pressable 
 } from 'react-native';
 import { useAuth } from '../../AuthContext';    
 import apiClient from '../../apiClient'; 
 import { COLORS, SIZES } from '../../constants/theme';
-import StyledInput from '../../components/StyledInput';
 import StyledButton from '../../components/StyledButton';
-
-// Hook para detectar el ancho de la pantalla
-const useScreenDimensions = () => {
-  const [screenWidth, setScreenWidth] = useState(Dimensions.get('window').width);
-  useEffect(() => {
-    const onChange = ({ window }) => {
-      setScreenWidth(window.width);
-    };
-    const subscription = Dimensions.addEventListener('change', onChange);
-    return () => subscription?.remove();
-  }, []);
-  
-  // 768px es un breakpoint estándar para tablets
-  return { isWideScreen: screenWidth > 768 }; 
-};
+import Event from '../../components/event';
 
 export default function HomeScreen() {
   const { logout } = useAuth();
-  const { isWideScreen } = useScreenDimensions();
-  
+
   // --- Estados ---
   const [usuarios, setUsuarios] = useState([]);
   const [eventos, setEventos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  
-  // Estado del formulario
-  const [eventName, setEventName] = useState('');
-  const [eventSchedule, setEventSchedule] = useState('');
-  const [eventAddress, setEventAddress] = useState('');
-  
-  // Estado para la lista de usuarios
-  const [showUsers, setShowUsers] =useState(false);
 
-  // --- Funciones de Carga y Creación ---
+  // Estado para edición de eventos
+  const [editingEvent, setEditingEvent] = useState(null);
+  const [isEditModalVisible, setEditModalVisible] = useState(false);
+
+  // --- Funciones de Carga ---
   const fetchData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const [userResponse, eventResponse] = await Promise.all([
         apiClient.get('/user'),
-        apiClient.get('/event')
+        apiClient.get('/event'),
       ]);
       setUsuarios(userResponse.data);
       setEventos(eventResponse.data);
-    } catch (e) { 
-      console.error("Error pidiendo datos protegidos:", e); 
-      setError('Falló la carga de datos.'); 
+    } catch (e) {
+      console.error('Error pidiendo datos protegidos:', e);
+      setError('Falló la carga de datos.');
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchData(); 
+    fetchData();
   }, [fetchData]);
 
-  const handleCreateEvent = async () => {
-    if (!eventName || !eventSchedule) {
-      Alert.alert('Error', 'Nombre y Horario son obligatorios.');
-      return;
-    }
-    try {
-      await apiClient.post('/event', {
-        name: eventName,
-        schedule: eventSchedule,
-        address: eventAddress || undefined,
-      });
-      setEventName('');
-      setEventSchedule('');
-      setEventAddress('');
-      Alert.alert('Éxito', 'Evento creado correctamente.');
-      fetchData(); 
-    } catch (e) {
-      console.error("Error creando evento:", e);
-      Alert.alert('Error', 'No se pudo crear el evento.');
-    }
-  };
-
-  // ---  FUNCIÓN DE BORRADO  ---
+  // --- Función de Borrado ---
   const handleDeleteEvent = async (eventId) => {
-    
-    // Esta es la acción que se ejecutará si el usuario confirma
-    const performDelete = async () => {
-      try {
-        await apiClient.delete(`/event/${eventId}`);
-        // El Alert de 'Éxito'
-        Alert.alert('Éxito', 'Evento eliminado.');
-        fetchData(); // Recarga la lista
-      } catch (e) {
-        console.error("Error eliminando evento:", e);
-        Alert.alert('Error', 'No se pudo eliminar el evento.');
-      }
-    };
-
-    const confirmationMessage = "¿Estás seguro de que quieres eliminar este evento?";
-
-    // Comprobamos la plataforma
-    if (Platform.OS === 'web') {
-      // --- Para Web: Usamos 'window.confirm' ---
-      if (window.confirm(confirmationMessage)) {
-        await performDelete();
-      }
-    } else {
-      // --- Para Móvil: Usamos 'Alert.alert' ---
-      Alert.alert(
-        "Confirmar Eliminación",
-        confirmationMessage,
-        [
-          { text: "Cancelar", style: "cancel" },
-          { 
-            text: "Eliminar", 
-            style: "destructive", 
-            onPress: performDelete 
-          }
-        ]
-      );
+    try {
+      await apiClient.delete(`/event/${eventId}`);
+      Alert.alert('Éxito', 'Evento eliminado correctamente.');
+      fetchData();
+    } catch (error) {
+      console.error('Error eliminando evento:', error);
+      Alert.alert('Error', 'No se pudo eliminar el evento.');
     }
   };
-  // ------------------------------------------
+
+  // --- Función para abrir el modal de edición ---
+  const handleEditEvent = (event) => {
+    setEditingEvent(event);
+    setEditModalVisible(true);
+  };
+
+  // --- Función para guardar los cambios ---
+  const handleSaveEvent = async (updatedEvent) => {
+    try {
+      await apiClient.put(`/event/${editingEvent._id}`, updatedEvent);
+      Alert.alert('Éxito', 'Evento actualizado correctamente.');
+      setEditModalVisible(false);
+      fetchData();
+    } catch (error) {
+      console.error('Error actualizando evento:', error);
+      Alert.alert('Error', 'No se pudo actualizar el evento.');
+    }
+  };
 
   // --- Renderers ---
-  const renderUserItem = ({ item }) => (
-    <View style={styles.card}>
-      <Text style={styles.cardTitle}>{item.username}</Text>
-      <Text style={styles.cardText}>Email: {item.gmail}</Text>
-    </View>
-  );
-
   const renderEventItem = ({ item }) => (
     <View style={styles.card}>
-      {/* Botón de Borrar (con 'position: absolute') */}
-      <Pressable 
-        style={styles.deleteButton} 
+      <Pressable
+        style={styles.deleteButton}
         onPress={() => handleDeleteEvent(item._id)}
       >
         <Text style={styles.deleteButtonText}>X</Text>
       </Pressable>
-      
-      {/* Contenido de la tarjeta */}
-      <Text style={styles.cardTitle}>{item.name}</Text> 
+      <Text style={styles.cardTitle}>{item.name}</Text>
       <Text style={styles.cardText}>Horario: {item.schedule}</Text>
       {item.address && <Text style={styles.cardDate}>Dirección: {item.address}</Text>}
+
+      <View style={styles.buttonWrapper}>
+        <StyledButton title="Editar" onPress={() => handleEditEvent(item)} />
+      </View>
     </View>
   );
 
@@ -162,131 +105,63 @@ export default function HomeScreen() {
   if (loading && !usuarios.length) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" />
-        <Text>Cargando datos del dashboard...</Text>
+        <ActivityIndicator size="large" color={COLORS.primary} />
       </View>
     );
   }
-  
+
   if (error) {
     return (
       <View style={styles.center}>
         <Text style={styles.errorText}>{error}</Text>
+        <StyledButton title="Reintentar" onPress={fetchData} />
+      </View>
+    );
+  }
+
+  // --- JSX Principal ---
+  return (
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <Text style={styles.title}>Eventos</Text>
         <Pressable onPress={logout}>
           <Text style={styles.logoutButton}>Cerrar Sesión</Text>
         </Pressable>
       </View>
-    );
-  }
-  
-  // --- JSX Principal ---
-  return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView 
+
+      <FlatList
+        data={eventos}
+        keyExtractor={(item) => item._id}
+        renderItem={renderEventItem}
         contentContainerStyle={styles.scrollContainer}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.contentWrapper}>
-          
-          {/* --- Cabecera --- */}
-          <View style={styles.header}>
-            <Text style={styles.title}>¡Bienvenido!</Text>
-            <Pressable onPress={logout}>
-              <Text style={styles.logoutButton}>Cerrar Sesión</Text>
-            </Pressable>
-          </View>
-          
-          {/* --- Contenido Principal (Izquierda/Derecha) --- */}
-          <View style={[
-            styles.mainContent, 
-            { 
-              flexDirection: isWideScreen ? 'row' : 'column',
-              gap: SIZES.padding // 'gap' gestiona el espacio
-            }
-          ]}>
-            
-            {/* --- Columna Izquierda (Formulario) --- */}
-            <View style={[styles.column, { flex: 1 }]}>
-              <View style={styles.formContainer}>
-                <Text style={styles.listTitle}>Crear Nuevo Evento</Text>
-                <StyledInput
-                  placeholder="Nombre del Evento *"
-                  value={eventName} onChangeText={setEventName}
-                />
-                <StyledInput
-                  placeholder="Horario (ej. 19:00 - 21:00) *"
-                  value={eventSchedule} onChangeText={setEventSchedule}
-                />
-                <StyledInput
-                  placeholder="Dirección (Opcional)"
-                  value={eventAddress} onChangeText={setEventAddress}
-                />
-                <StyledButton title="Crear Evento" onPress={handleCreateEvent} />
-              </View>
-            </View>
-            
-            {/* --- Columna Derecha (Eventos) --- */}
-            <View style={[styles.column, { flex: 1 }]}>
-              <View style={[styles.listContainer, { height: 500 }]}>
-                <Text style={styles.listTitle}>Eventos</Text>
-                {loading && <ActivityIndicator size="small" style={{marginVertical: 10}}/>} 
-                <FlatList
-                  data={eventos}
-                  keyExtractor={(item) => item._id.toString()} 
-                  renderItem={renderEventItem}
-                  ListEmptyComponent={<Text style={styles.emptyText}>No hay eventos</Text>}
-                  scrollEnabled={true} // Scroll habilitado para esta lista
-                />
-              </View>
-            </View>
-            
-          </View> {/* --- Fin de mainContent --- */}
-          
-          {/* --- Sección de Usuarios (Abajo) --- */}
-          <View style={styles.usersSection}>
-            <StyledButton
-              title={showUsers ? "Ocultar Usuarios" : "Mostrar Usuarios"}
-              onPress={() => setShowUsers(!showUsers)} // Toggle
-            />
-            
-            {showUsers && ( // Renderizado condicional
-              <View style={styles.listContainer}>
-                <Text style={styles.listTitle}>Usuarios</Text>
-                {loading && <ActivityIndicator size="small" style={{marginVertical: 10}}/>} 
-                <FlatList
-                  data={usuarios}
-                  keyExtractor={(item) => item._id.toString()} 
-                  renderItem={renderUserItem}
-                  ListEmptyComponent={<Text style={styles.emptyText}>No hay usuarios</Text>}
-                  scrollEnabled={false} 
-                />
-              </View>
-            )}
-          </View>
-          
-        </View> 
-      </ScrollView>
-    </SafeAreaView>
+        ListEmptyComponent={<Text style={styles.cardText}>No hay eventos disponibles.</Text>}
+      />
+
+      {/* Modal para editar eventos */}
+      <Event
+        visible={isEditModalVisible}
+        event={editingEvent}
+        onClose={() => setEditModalVisible(false)}
+        onSave={handleSaveEvent}
+      />
+    </View>
   );
 }
 
 // --- Estilos ---
 const styles = StyleSheet.create({
-  container: { 
-    flex: 1, 
+  container: {
+    flex: 1,
     backgroundColor: COLORS.grayLight,
+    paddingTop: 20,
   },
   scrollContainer: {
     alignItems: 'center',
     padding: SIZES.padding,
   },
-  contentWrapper: {
-    width: '100%',
-    maxWidth: 1200, // Ancho máximo para el dashboard
-  },
-  center: { 
-    flex: 1, 
-    justifyContent: 'center', 
+  center: {
+    flex: 1,
+    justifyContent: 'center',
     alignItems: 'center',
     padding: SIZES.padding,
   },
@@ -294,11 +169,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    paddingHorizontal: SIZES.padding,
     marginBottom: SIZES.base,
   },
-  title: { 
-    fontSize: SIZES.h1, 
-    fontWeight: 'bold', 
+  title: {
+    fontSize: SIZES.h1,
+    fontWeight: 'bold',
     color: COLORS.primary,
   },
   logoutButton: {
@@ -306,70 +182,33 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     fontSize: SIZES.body3,
   },
-  mainContent: {
-    marginVertical: SIZES.padding,
-  },
-  column: {
-    width: '100%',
-  },
-  usersSection: {
-    marginTop: SIZES.padding,
-  },
-  formContainer: {
-    backgroundColor: COLORS.white,
-    borderRadius: SIZES.radius,
-    padding: SIZES.padding,
-    shadowColor: COLORS.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 5,
-    elevation: 3,
-  },
-  listContainer: {
-    backgroundColor: COLORS.white,
-    borderRadius: SIZES.radius,
-    padding: SIZES.padding,
-    shadowColor: COLORS.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 5,
-    elevation: 3,
-  },
-  listTitle: { 
-    fontSize: SIZES.h2, 
-    fontWeight: 'bold', 
-    marginBottom: SIZES.base * 2,
-    color: COLORS.black,
-  },
   card: {
     backgroundColor: COLORS.white,
     borderRadius: SIZES.radius,
-    padding: SIZES.padding / 1.5,
+    padding: SIZES.padding,
     marginBottom: SIZES.base * 2,
-    shadowColor: COLORS.black,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
+    width: '100%',
+    maxWidth: 400,
     elevation: 2,
     borderWidth: 1,
     borderColor: COLORS.grayMedium,
   },
-  cardTitle: { 
-    fontSize: SIZES.h3, 
+  cardTitle: {
+    fontSize: SIZES.h3,
     fontWeight: 'bold',
     color: COLORS.black,
-    paddingRight: SIZES.padding, // Para que el título no se ponga debajo de la 'X'
+    paddingRight: SIZES.padding,
   },
-  cardText: { 
-    fontSize: SIZES.body3, 
+  cardText: {
+    fontSize: SIZES.body3,
     color: COLORS.grayDark,
     marginTop: SIZES.base / 2,
   },
-  cardDate: { 
-    fontSize: 14, 
-    color: COLORS.grayDark, 
-    fontStyle: 'italic', 
-    marginTop: SIZES.base
+  cardDate: {
+    fontSize: 14,
+    color: COLORS.grayDark,
+    fontStyle: 'italic',
+    marginTop: SIZES.base,
   },
   deleteButton: {
     position: 'absolute',
@@ -383,16 +222,13 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
-  errorText: { 
-    color: COLORS.danger, 
-    textAlign: 'center', 
-    fontSize: SIZES.h3, 
-    marginBottom: SIZES.padding
+  buttonWrapper: {
+    marginTop: 10,
   },
-  emptyText: { 
-    textAlign: 'center', 
-    color: COLORS.grayDark, 
-    fontSize: SIZES.body3, 
-    marginVertical: SIZES.base
+  errorText: {
+    color: COLORS.danger,
+    textAlign: 'center',
+    fontSize: SIZES.h3,
+    marginBottom: SIZES.padding,
   },
 });
